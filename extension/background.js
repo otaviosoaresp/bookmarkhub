@@ -136,4 +136,10 @@ chrome.bookmarks.onMoved.addListener(handleBookmarkEvent);
 
 chrome.alarms.onAlarm.addListener(handleAlarm);
 
+chrome.runtime.onMessage.addListener((message) => {
+  if (message.action === "exportNow") {
+    handleExportAlarm();
+  }
+});
+
 scheduleExport();

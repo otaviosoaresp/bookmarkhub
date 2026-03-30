@@ -68,7 +68,7 @@ async function resetConfig() {
 }
 
 function triggerExport() {
-  chrome.alarms.create("export", { delayInMinutes: 0.01 });
+  chrome.runtime.sendMessage({ action: "exportNow" });
 }
 
 function bindEventListeners() {
