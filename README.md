@@ -26,7 +26,7 @@ Hub reads the data directory and renders all profiles.
 1. Clone the repository:
 
 ```sh
-git clone <repo-url> bookmarkhub
+git clone https://github.com/otaviosoaresp/bookmarkhub.git
 cd bookmarkhub
 ```
 
