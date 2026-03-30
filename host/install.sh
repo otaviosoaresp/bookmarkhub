@@ -4,13 +4,22 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
 MANIFEST_NAME="bookmarkhub_host.json"
-NATIVE_MESSAGING_DIR="$HOME/.config/chromium/NativeMessagingHosts"
+detect_native_messaging_dir() {
+    local snap_dir="$HOME/snap/chromium/common/chromium/NativeMessagingHosts"
+    local standard_dir="$HOME/.config/chromium/NativeMessagingHosts"
+
+    if [ -d "$HOME/snap/chromium" ]; then
+        echo "$snap_dir"
+    else
+        echo "$standard_dir"
+    fi
+}
+
+NATIVE_MESSAGING_DIR="$(detect_native_messaging_dir)"
 
 create_native_messaging_directory() {
-    if [ ! -d "$NATIVE_MESSAGING_DIR" ]; then
-        mkdir -p "$NATIVE_MESSAGING_DIR"
-        echo "Created $NATIVE_MESSAGING_DIR"
-    fi
+    mkdir -p "$NATIVE_MESSAGING_DIR"
+    echo "Using $NATIVE_MESSAGING_DIR"
 }
 
 copy_and_patch_manifest() {
