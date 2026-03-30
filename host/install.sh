@@ -5,10 +5,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
 MANIFEST_NAME="bookmarkhub_host.json"
 detect_native_messaging_dir() {
+    local flatpak_dir="$HOME/.var/app/org.chromium.Chromium/config/chromium/NativeMessagingHosts"
     local snap_dir="$HOME/snap/chromium/common/chromium/NativeMessagingHosts"
     local standard_dir="$HOME/.config/chromium/NativeMessagingHosts"
 
-    if [ -d "$HOME/snap/chromium" ]; then
+    if [ -d "$HOME/.var/app/org.chromium.Chromium" ]; then
+        echo "$flatpak_dir"
+    elif [ -d "$HOME/snap/chromium" ]; then
         echo "$snap_dir"
     else
         echo "$standard_dir"
