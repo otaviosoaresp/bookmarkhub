@@ -6,12 +6,35 @@ import sys
 from pathlib import Path
 
 
+def load_config() -> dict[str, str]:
+    repo_root: Path = Path(__file__).resolve().parent.parent
+    config_path: Path = repo_root / "config.yaml"
+    if not config_path.exists():
+        return {}
+    config: dict[str, str] = {}
+    for line in config_path.read_text("utf-8").strip().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        config[key.strip()] = value.strip()
+    return config
+
+
 def resolve_data_directory() -> Path:
     env_path: str | None = os.environ.get("BOOKMARKHUB_DATA")
     if env_path:
-        return Path(env_path)
-    script_dir: Path = Path(__file__).resolve().parent
-    return script_dir.parent / "data"
+        return Path(os.path.expanduser(env_path)).resolve()
+    config: dict[str, str] = load_config()
+    if "data_dir" in config:
+        raw: str = config["data_dir"]
+        if raw.startswith("~"):
+            return Path(os.path.expanduser(raw)).resolve()
+        repo_root: Path = Path(__file__).resolve().parent.parent
+        return (repo_root / raw).resolve()
+    return Path(__file__).resolve().parent.parent / "data"
 
 
 def read_manifest(data_dir: Path) -> dict:
