@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
-MANIFEST_NAME="com.bookmarkhub.host.json"
+MANIFEST_NAME="bookmarkhub_host.json"
 NATIVE_MESSAGING_DIR="$HOME/.config/chromium/NativeMessagingHosts"
 
 create_native_messaging_directory() {
