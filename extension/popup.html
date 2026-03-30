@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>BookmarkHub</h1>
+    </div>
+
+    <div id="setup-view" class="hidden">
+      <div class="form-group">
+        <label for="profile-id">Profile ID</label>
+        <input type="text" id="profile-id" placeholder="e.g. work-macbook">
+      </div>
+      <div class="form-group">
+        <label for="profile-name">Profile Name</label>
+        <input type="text" id="profile-name" placeholder="e.g. Work MacBook">
+      </div>
+      <div class="form-group">
+        <label for="profile-color">Profile Color</label>
+        <input type="color" id="profile-color" value="#3b82f6">
+      </div>
+      <button id="save-btn" class="btn btn-primary">Save</button>
+    </div>
+
+    <div id="status-view" class="hidden">
+      <div class="status-card">
+        <div class="profile-row">
+          <span id="status-color-dot" class="color-dot"></span>
+          <span id="status-profile-name" class="profile-name"></span>
+        </div>
+        <div class="info-row">
+          <span>Last export</span>
+          <span id="status-last-export">Never</span>
+        </div>
+        <div id="error-banner" class="error-banner hidden"></div>
+        <div class="actions">
+          <button id="export-btn" class="btn btn-secondary">Export Now</button>
+          <button id="reset-btn" class="reset-link">Reset configuration</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

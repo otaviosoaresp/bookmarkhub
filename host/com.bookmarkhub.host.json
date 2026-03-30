@@ -1,0 +1,7 @@
+{
+  "name": "bookmarkhub_host",
+  "description": "BookmarkHub native messaging host",
+  "path": "/PLACEHOLDER/host/bookmarkhub_host.py",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://EXTENSION_ID/"]
+}

@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BookmarkHub</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: #fafafa;
+            color: #1a1a1a;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 24px 16px;
+        }
+
+        header {
+            margin-bottom: 24px;
+        }
+
+        header h1 {
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+
+        .profile-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .profile-toggle {
+            border: none;
+            padding: 6px 14px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            color: #fff;
+            transition: opacity 0.15s ease;
+            font-family: inherit;
+        }
+
+        .profile-toggle.inactive {
+            background: #d1d5db;
+            color: #6b7280;
+        }
+
+        .search-bar {
+            margin-bottom: 20px;
+        }
+
+        .search-bar input {
+            width: 100%;
+            padding: 10px 14px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 15px;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+
+        .search-bar input:focus {
+            border-color: #6b7280;
+        }
+
+        .bookmark-list {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .bookmark-item {
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+            padding: 10px 14px;
+            border-left: 3px solid transparent;
+            border-radius: 4px;
+            background: #fff;
+        }
+
+        .bookmark-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            position: relative;
+            top: 2px;
+        }
+
+        .bookmark-content {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .bookmark-title {
+            font-size: 15px;
+            color: #1a1a1a;
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .bookmark-title:hover {
+            text-decoration: underline;
+        }
+
+        .bookmark-url {
+            font-size: 12px;
+            color: #9ca3af;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            display: block;
+        }
+
+        .bookmark-badge {
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            color: #fff;
+            font-weight: 500;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 48px 16px;
+            color: #6b7280;
+            font-size: 15px;
+        }
+
+        .error-state {
+            text-align: center;
+            padding: 48px 16px;
+            color: #dc2626;
+            font-size: 15px;
+        }
+
+        .profile-warning {
+            font-size: 12px;
+            color: #d97706;
+            padding: 4px 10px;
+            background: #fffbeb;
+            border-radius: 4px;
+            margin-bottom: 8px;
+        }
+
+        footer {
+            margin-top: 32px;
+            padding-top: 16px;
+            border-top: 1px solid #e5e7eb;
+            font-size: 12px;
+            color: #9ca3af;
+        }
+
+        footer p {
+            margin-bottom: 4px;
+        }
+    </style>
+    <!-- __INLINE_DATA__ -->
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>BookmarkHub</h1>
+        </header>
+        <div id="app"></div>
+    </div>
+
+    <script>
+    const DEFAULT_COLORS = [
+        "#3b82f6", "#ef4444", "#10b981", "#f59e0b",
+        "#8b5cf6", "#ec4899", "#06b6d4", "#f97316"
+    ];
+
+    function assignDefaultColor(index) {
+        return DEFAULT_COLORS[index % DEFAULT_COLORS.length];
+    }
+
+    function flattenBookmarks(nodes, results) {
+        for (const node of nodes) {
+            if (node.url) {
+                results.push({ title: node.title || node.url, url: node.url });
+            }
+            if (node.children) {
+                flattenBookmarks(node.children, results);
+            }
+        }
+        return results;
+    }
+
+    function buildProfileData(manifest, profileBookmarks) {
+        const profiles = [];
+        for (let i = 0; i < manifest.profiles.length; i++) {
+            const entry = manifest.profiles[i];
+            const id = entry.profileId;
+            const bookmarksData = profileBookmarks[id];
+            const color = entry.profileColor || assignDefaultColor(i);
+            const profile = {
+                id: id,
+                name: entry.profileName,
+                color: color,
+                lastExport: entry.lastExportedAt,
+                active: true,
+                error: null,
+                warning: null,
+                bookmarks: []
+            };
+
+            if (bookmarksData === null) {
+                profile.error = "Export not found";
+            } else if (bookmarksData !== undefined) {
+                if (bookmarksData.version !== undefined && bookmarksData.version !== 1) {
+                    profile.warning = "Unsupported bookmarks version: " + bookmarksData.version;
+                }
+                const tree = Array.isArray(bookmarksData) ? bookmarksData : (bookmarksData.tree || bookmarksData);
+                if (Array.isArray(tree)) {
+                    flattenBookmarks(tree, profile.bookmarks);
+                }
+            }
+
+            profiles.push(profile);
+        }
+        return profiles;
+    }
+
+    function getVisibleBookmarks(profiles, searchTerm) {
+        const items = [];
+        for (const profile of profiles) {
+            if (!profile.active) continue;
+            for (const bookmark of profile.bookmarks) {
+                items.push({
+                    title: bookmark.title,
+                    url: bookmark.url,
+                    profileName: profile.name,
+                    profileColor: profile.color
+                });
+            }
+        }
+        if (!searchTerm) return items;
+        const lower = searchTerm.toLowerCase();
+        return items.filter(function (item) {
+            return item.title.toLowerCase().includes(lower) ||
+                   item.url.toLowerCase().includes(lower);
+        });
+    }
+
+    function countTotalBookmarks(profiles) {
+        let total = 0;
+        for (const profile of profiles) {
+            total += profile.bookmarks.length;
+        }
+        return total;
+    }
+
+    function hasAnyActiveProfile(profiles) {
+        return profiles.some(function (p) { return p.active; });
+    }
+
+    function determineEmptyMessage(profiles, searchTerm, visibleBookmarks) {
+        if (profiles.length === 0) {
+            return "No profiles found. Install the extension and export bookmarks.";
+        }
+        if (countTotalBookmarks(profiles) === 0) {
+            return "No bookmarks exported yet.";
+        }
+        if (!hasAnyActiveProfile(profiles)) {
+            return "All profiles are hidden. Toggle a profile above.";
+        }
+        if (searchTerm && visibleBookmarks.length === 0) {
+            return "No bookmarks match your search.";
+        }
+        return null;
+    }
+
+    function clearElement(element) {
+        while (element.firstChild) {
+            element.removeChild(element.firstChild);
+        }
+    }
+
+    function renderProfileBar(profiles, onToggle) {
+        const bar = document.createElement("div");
+        bar.className = "profile-bar";
+        profiles.forEach(function (profile, index) {
+            const button = document.createElement("button");
+            button.className = "profile-toggle";
+            button.textContent = profile.name;
+            if (profile.active) {
+                button.style.backgroundColor = profile.color;
+            } else {
+                button.classList.add("inactive");
+            }
+            button.addEventListener("click", function () { onToggle(index); });
+            bar.appendChild(button);
+        });
+        return bar;
+    }
+
+    function renderSearchBar(onInput) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "search-bar";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.placeholder = "Search bookmarks...";
+        input.addEventListener("input", function () { onInput(input.value); });
+        wrapper.appendChild(input);
+        return wrapper;
+    }
+
+    function renderBookmarkItem(item) {
+        const div = document.createElement("div");
+        div.className = "bookmark-item";
+        div.style.borderLeftColor = item.profileColor;
+
+        const dot = document.createElement("span");
+        dot.className = "bookmark-dot";
+        dot.style.backgroundColor = item.profileColor;
+
+        const content = document.createElement("div");
+        content.className = "bookmark-content";
+
+        const link = document.createElement("a");
+        link.className = "bookmark-title";
+        link.href = item.url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = item.title;
+
+        const url = document.createElement("span");
+        url.className = "bookmark-url";
+        url.textContent = item.url;
+
+        content.appendChild(link);
+        content.appendChild(url);
+
+        const badge = document.createElement("span");
+        badge.className = "bookmark-badge";
+        badge.style.backgroundColor = item.profileColor;
+        badge.textContent = item.profileName;
+
+        div.appendChild(dot);
+        div.appendChild(content);
+        div.appendChild(badge);
+        return div;
+    }
+
+    function renderBookmarkList(items) {
+        const list = document.createElement("div");
+        list.className = "bookmark-list";
+        for (const item of items) {
+            list.appendChild(renderBookmarkItem(item));
+        }
+        return list;
+    }
+
+    function renderEmptyState(message) {
+        const div = document.createElement("div");
+        div.className = "empty-state";
+        div.textContent = message;
+        return div;
+    }
+
+    function renderErrorState(message) {
+        const div = document.createElement("div");
+        div.className = "error-state";
+        div.textContent = message;
+        return div;
+    }
+
+    function renderProfileWarnings(profiles) {
+        const fragment = document.createDocumentFragment();
+        for (const profile of profiles) {
+            if (profile.error) {
+                const warning = document.createElement("div");
+                warning.className = "profile-warning";
+                warning.textContent = profile.name + ": " + profile.error;
+                fragment.appendChild(warning);
+            }
+            if (profile.warning) {
+                const warning = document.createElement("div");
+                warning.className = "profile-warning";
+                warning.textContent = profile.name + ": " + profile.warning;
+                fragment.appendChild(warning);
+            }
+        }
+        return fragment;
+    }
+
+    function formatExportTime(isoString) {
+        if (!isoString) return "never";
+        const date = new Date(isoString);
+        return date.toLocaleString();
+    }
+
+    function renderFooter(profiles) {
+        const footer = document.createElement("footer");
+        const total = countTotalBookmarks(profiles);
+        const totalP = document.createElement("p");
+        totalP.textContent = total + " bookmarks total";
+        footer.appendChild(totalP);
+
+        for (const profile of profiles) {
+            const p = document.createElement("p");
+            p.textContent = profile.name + " -- last export: " + formatExportTime(profile.lastExport);
+            footer.appendChild(p);
+        }
+        return footer;
+    }
+
+    function renderApp(profiles, searchTerm) {
+        const app = document.getElementById("app");
+        clearElement(app);
+
+        const visibleBookmarks = getVisibleBookmarks(profiles, searchTerm);
+        const emptyMessage = determineEmptyMessage(profiles, searchTerm, visibleBookmarks);
+
+        if (profiles.length > 0) {
+            app.appendChild(renderProfileBar(profiles, function (index) {
+                profiles[index].active = !profiles[index].active;
+                renderApp(profiles, searchTerm);
+            }));
+
+            app.appendChild(renderProfileWarnings(profiles));
+
+            app.appendChild(renderSearchBar(function (value) {
+                searchTerm = value;
+                renderApp(profiles, searchTerm);
+            }));
+        }
+
+        if (emptyMessage) {
+            app.appendChild(renderEmptyState(emptyMessage));
+        } else {
+            app.appendChild(renderBookmarkList(visibleBookmarks));
+        }
+
+        if (profiles.length > 0) {
+            app.appendChild(renderFooter(profiles));
+        }
+    }
+
+    async function fetchProfileBookmarks(manifest) {
+        const results = {};
+        const fetches = manifest.profiles.map(async function (entry) {
+            const id = entry.profileId;
+            try {
+                const response = await fetch("../data/profiles/" + id + "/bookmarks.json");
+                if (!response.ok) {
+                    results[id] = null;
+                    return;
+                }
+                results[id] = await response.json();
+            } catch (_) {
+                results[id] = null;
+            }
+        });
+        await Promise.all(fetches);
+        return results;
+    }
+
+    async function loadFromInlineData() {
+        if (!window.__BOOKMARKHUB_DATA__) return null;
+        return window.__BOOKMARKHUB_DATA__;
+    }
+
+    async function loadFromFetch() {
+        const response = await fetch("../data/manifest.json");
+        if (!response.ok) return null;
+        const manifest = await response.json();
+        if (manifest.version !== 1) {
+            return { error: "Unsupported manifest version" };
+        }
+        const profileBookmarks = await fetchProfileBookmarks(manifest);
+        return { manifest: manifest, profileBookmarks: profileBookmarks };
+    }
+
+    async function loadData() {
+        const inlineData = await loadFromInlineData();
+        if (inlineData) return inlineData;
+        return loadFromFetch();
+    }
+
+    async function initApp() {
+        const data = await loadData();
+
+        if (!data) {
+            renderApp([], "");
+            return;
+        }
+
+        if (data.error) {
+            const app = document.getElementById("app");
+            clearElement(app);
+            app.appendChild(renderErrorState(data.error));
+            return;
+        }
+
+        const manifest = data.manifest;
+        if (manifest.version !== 1) {
+            const app = document.getElementById("app");
+            clearElement(app);
+            app.appendChild(renderErrorState("Unsupported manifest version"));
+            return;
+        }
+
+        const profiles = buildProfileData(manifest, data.profileBookmarks);
+        renderApp(profiles, "");
+    }
+
+    initApp();
+    </script>
+</body>
+</html>
