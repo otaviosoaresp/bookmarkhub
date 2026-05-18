@@ -1,2 +1,3 @@
 data_dir: ./data
-obsidian_vault: ~/path/to/your/obsidian/vault/BookmarkHub
+obsidian_vault: ~/Documents/Obsidian/Pessoal/BookmarkHub
+obsidian_auto_sync: true

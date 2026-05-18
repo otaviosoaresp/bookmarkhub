@@ -19,8 +19,10 @@ from bookmarkhub_host import (
     create_new_manifest,
     detect_profile_name_mismatch,
     find_profile_index,
+    is_obsidian_auto_sync_enabled,
     process_payload,
     read_native_message,
+    resolve_obsidian_sync_command,
     update_manifest,
     validate_payload,
     write_native_message,
@@ -51,12 +53,19 @@ def make_valid_payload(
     }
 
 
-def run_host_process(input_data: bytes, data_dir: str) -> bytes:
+def run_host_process(input_data: bytes, data_dir: str, extra_env: Optional[dict[str, str]] = None) -> bytes:
+    env: dict[str, str] = {
+        **os.environ,
+        "BOOKMARKHUB_DATA": data_dir,
+        "BOOKMARKHUB_DISABLE_AUTO_SYNC": "1",
+    }
+    if extra_env:
+        env.update(extra_env)
     result: subprocess.CompletedProcess = subprocess.run(
         [sys.executable, str(HOST_SCRIPT)],
         input=input_data,
         capture_output=True,
-        env={**os.environ, "BOOKMARKHUB_DATA": data_dir},
+        env=env,
         timeout=10,
     )
     return result.stdout
@@ -306,6 +315,94 @@ class TestUnitFunctions:
         warning: Optional[str] = update_manifest(tmp_path, "p1", "Changed", "2026-01-02T00:00:00Z")
         assert warning is not None
         assert "Original" in warning
+
+
+class TestObsidianAutoSync:
+    def test_default_config_enables_auto_sync(self) -> None:
+        os.environ.pop("BOOKMARKHUB_DISABLE_AUTO_SYNC", None)
+        assert is_obsidian_auto_sync_enabled({}) is True
+
+    def test_config_flag_disables_auto_sync(self) -> None:
+        os.environ.pop("BOOKMARKHUB_DISABLE_AUTO_SYNC", None)
+        assert is_obsidian_auto_sync_enabled({"obsidian_auto_sync": "false"}) is False
+        assert is_obsidian_auto_sync_enabled({"obsidian_auto_sync": "0"}) is False
+        assert is_obsidian_auto_sync_enabled({"obsidian_auto_sync": "no"}) is False
+
+    def test_config_flag_true_keeps_auto_sync(self) -> None:
+        os.environ.pop("BOOKMARKHUB_DISABLE_AUTO_SYNC", None)
+        assert is_obsidian_auto_sync_enabled({"obsidian_auto_sync": "true"}) is True
+
+    def test_env_override_disables_auto_sync_when_config_enables(self) -> None:
+        os.environ["BOOKMARKHUB_DISABLE_AUTO_SYNC"] = "1"
+        try:
+            assert is_obsidian_auto_sync_enabled({"obsidian_auto_sync": "true"}) is False
+        finally:
+            os.environ.pop("BOOKMARKHUB_DISABLE_AUTO_SYNC", None)
+
+    def test_resolve_obsidian_sync_command_uses_env_override(self) -> None:
+        os.environ["BOOKMARKHUB_OBSIDIAN_SYNC_CMD"] = "/bin/true"
+        try:
+            command: Optional[list[str]] = resolve_obsidian_sync_command()
+            assert command == ["/bin/true"]
+        finally:
+            os.environ.pop("BOOKMARKHUB_OBSIDIAN_SYNC_CMD", None)
+
+    def test_host_triggers_obsidian_sync_subprocess(self, tmp_path: Path) -> None:
+        marker: Path = tmp_path / "sync-fired.marker"
+        fake_script: Path = tmp_path / "fake-sync.sh"
+        fake_script.write_text(f"#!/bin/sh\ntouch '{marker}'\n", encoding="utf-8")
+        os.chmod(str(fake_script), 0o755)
+
+        payload: dict = make_valid_payload()
+        raw: bytes = encode_native_message(payload)
+
+        env: dict[str, str] = {
+            **os.environ,
+            "BOOKMARKHUB_DATA": str(tmp_path),
+            "BOOKMARKHUB_OBSIDIAN_SYNC_CMD": str(fake_script),
+        }
+        env.pop("BOOKMARKHUB_DISABLE_AUTO_SYNC", None)
+        subprocess.run(
+            [sys.executable, str(HOST_SCRIPT)],
+            input=raw,
+            capture_output=True,
+            env=env,
+            timeout=10,
+        )
+
+        import time
+        deadline: float = time.time() + 3
+        while time.time() < deadline and not marker.exists():
+            time.sleep(0.05)
+
+        assert marker.exists(), "obsidian sync subprocess did not fire"
+
+    def test_host_skips_sync_when_disabled(self, tmp_path: Path) -> None:
+        marker: Path = tmp_path / "sync-fired.marker"
+        fake_script: Path = tmp_path / "fake-sync.sh"
+        fake_script.write_text(f"#!/bin/sh\ntouch '{marker}'\n", encoding="utf-8")
+        os.chmod(str(fake_script), 0o755)
+
+        payload: dict = make_valid_payload()
+        raw: bytes = encode_native_message(payload)
+
+        env: dict[str, str] = {
+            **os.environ,
+            "BOOKMARKHUB_DATA": str(tmp_path),
+            "BOOKMARKHUB_OBSIDIAN_SYNC_CMD": str(fake_script),
+            "BOOKMARKHUB_DISABLE_AUTO_SYNC": "1",
+        }
+        subprocess.run(
+            [sys.executable, str(HOST_SCRIPT)],
+            input=raw,
+            capture_output=True,
+            env=env,
+            timeout=10,
+        )
+
+        import time
+        time.sleep(0.3)
+        assert not marker.exists()
 
 
 class TestEndToEnd:

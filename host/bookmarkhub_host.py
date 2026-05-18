@@ -3,19 +3,99 @@
 import json
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Optional
 
 
+def get_repo_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
 def get_data_directory() -> Path:
     env_path: Optional[str] = os.environ.get("BOOKMARKHUB_DATA")
     if env_path:
         return Path(env_path)
-    script_dir: Path = Path(__file__).resolve().parent
-    repo_root: Path = script_dir.parent
-    return repo_root / "data"
+    return get_repo_root() / "data"
+
+
+def find_config_file() -> Optional[Path]:
+    config_path: Path = get_repo_root() / "config.yaml"
+    if config_path.exists():
+        return config_path
+    return None
+
+
+def load_config() -> dict[str, str]:
+    config_path: Optional[Path] = find_config_file()
+    if config_path is None:
+        return {}
+    content: str = config_path.read_text("utf-8")
+    config: dict[str, str] = {}
+    for line in content.strip().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        config[key.strip()] = value.strip()
+    return config
+
+
+def is_obsidian_auto_sync_enabled(config: dict[str, str]) -> bool:
+    env_override: Optional[str] = os.environ.get("BOOKMARKHUB_DISABLE_AUTO_SYNC")
+    if env_override and env_override.strip().lower() not in {"", "0", "false", "no", "off"}:
+        return False
+    raw: str = config.get("obsidian_auto_sync", "true").strip().lower()
+    return raw not in {"false", "0", "no", "off"}
+
+
+def resolve_obsidian_sync_command() -> Optional[list[str]]:
+    override: Optional[str] = os.environ.get("BOOKMARKHUB_OBSIDIAN_SYNC_CMD")
+    if override:
+        return override.split()
+    script_path: Path = get_repo_root() / "scripts" / "obsidian-sync.py"
+    if not script_path.exists():
+        return None
+    return [sys.executable, str(script_path)]
+
+
+def ensure_log_directory(data_dir: Path) -> Path:
+    log_dir: Path = data_dir / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    return log_dir
+
+
+def spawn_obsidian_sync(data_dir: Path) -> None:
+    command: Optional[list[str]] = resolve_obsidian_sync_command()
+    if command is None:
+        return
+    log_dir: Path = ensure_log_directory(data_dir)
+    log_path: Path = log_dir / "obsidian-sync.log"
+    log_file = open(log_path, "ab")
+    try:
+        subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )
+    finally:
+        log_file.close()
+
+
+def trigger_obsidian_auto_sync(data_dir: Path, config: dict[str, str]) -> None:
+    if not is_obsidian_auto_sync_enabled(config):
+        return
+    try:
+        spawn_obsidian_sync(data_dir)
+    except Exception:
+        pass
 
 
 def read_native_message(input_stream: "sys.stdin.buffer") -> dict:
@@ -181,6 +261,9 @@ def process_payload(payload: dict) -> dict:
 
     write_bookmarks(profile_dir, payload)
     warning: Optional[str] = update_manifest(data_dir, profile_id, profile_name, exported_at, color)
+
+    config: dict[str, str] = load_config()
+    trigger_obsidian_auto_sync(data_dir, config)
 
     return build_success_response(profile_id, warning)
 
